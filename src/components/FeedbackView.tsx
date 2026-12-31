@@ -137,7 +137,11 @@ export function FeedbackView({
       session.feedback.spokenFeedback,
       session.feedback.nextDrill ? `Here is your drill: ${session.feedback.nextDrill}` : '',
     ].filter(Boolean);
-    const fullText = parts.join('. ').slice(0, 900);
+    const rawText = parts.join('. ');
+    const fullText =
+      rawText.length <= 900
+        ? rawText
+        : rawText.slice(0, 900).replace(/\s+\S*$/, '').trim();
 
     setVoiceState('loading');
     try {

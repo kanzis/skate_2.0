@@ -128,10 +128,34 @@ function mapGeminiError(err: unknown): { status: number; message: string } {
       message: 'Coaching requests are temporarily rate-limited. Wait a moment and try again.',
     };
   }
+  if (raw.includes('Server API key is not configured')) {
+    return {
+      status: 500,
+      message: 'Server API key is not configured. Check Settings > Secrets.',
+    };
+  }
+  console.error('Backend coaching error:', raw.slice(0, 400));
   return {
     status: statusHint >= 400 && statusHint < 600 ? statusHint : 500,
-    message: raw || 'Could not analyze the clip right now. Please try again.',
+    message: 'Could not reach your coach right now. Please try again in a moment.',
   };
+}
+
+function getSafeBody(req: express.Request): Record<string, unknown> {
+  return req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+}
+
+function parseJsonResponse(rawText: string): Record<string, unknown> | null {
+  try {
+    const cleaned = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const parsed = JSON.parse(cleaned);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 const LANDMARK_KEYS = [
@@ -209,9 +233,16 @@ const LANDMARK_POINT_SCHEMA = {
   required: ['x', 'y'],
 };
 
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    apiKeyConfigured: Boolean(process.env.GEMINI_API_KEY),
+  });
+});
+
 app.post('/api/analyze-clip', async (req, res) => {
   try {
-    const body = req.body as {
+    const body = getSafeBody(req) as {
       trickName?: unknown;
       sport?: unknown;
       tone?: unknown;
@@ -496,7 +527,13 @@ app.post('/api/analyze-clip', async (req, res) => {
       return;
     }
 
-    const parsed = JSON.parse(rawText) as {
+    const parsedRaw = parseJsonResponse(rawText);
+    if (!parsedRaw) {
+      res.status(502).json({ error: 'Coach note got cut off. Please send the clip again.' });
+      return;
+    }
+
+    const parsed = parsedRaw as {
       headline?: string;
       spokenFeedback?: string;
       whatWentWell?: string[];
@@ -552,7 +589,7 @@ app.post('/api/analyze-clip', async (req, res) => {
 
 app.post('/api/coach-voice', async (req, res) => {
   try {
-    const body = req.body as {
+    const body = getSafeBody(req) as {
       text?: unknown;
       tone?: unknown;
     };
@@ -606,7 +643,7 @@ app.post('/api/coach-voice', async (req, res) => {
 
 app.post('/api/ask-coach', async (req, res) => {
   try {
-    const body = req.body as {
+    const body = getSafeBody(req) as {
       trickName?: unknown;
       sport?: unknown;
       tone?: unknown;
@@ -657,6 +694,33 @@ app.post('/api/ask-coach', async (req, res) => {
     res.status(mapped.status).json({ error: mapped.message });
   }
 });
+
+// Return JSON 404 for unknown /api/* routes instead of falling through to index.html
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API route not found.' });
+});
+
+// Return friendly JSON errors for malformed or oversized request bodies
+app.use(
+  (
+    err: { type?: string; status?: number },
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      res.status(413).json({
+        error: 'That clip is too large to send. Try a shorter clip under 15 seconds.',
+      });
+      return;
+    }
+    if (err?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    next(err);
+  }
+);
 
 async function startServer() {
   if (!IS_PROD) {

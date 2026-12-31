@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kanzis-shell-v2';
+const CACHE_NAME = 'kanzis-shell-v3';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -35,8 +35,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never cache live API coaching or voice calls
-  if (url.pathname.startsWith('/api/')) {
+  // Never cache live API coaching, voice calls, or Firebase Auth handlers
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__/')) {
     return;
   }
 

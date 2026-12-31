@@ -119,7 +119,12 @@ export function ProfileView({
       });
       setSavedOk(true);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not save your profile right now.');
+      const raw = err instanceof Error ? err.message : '';
+      if (raw.startsWith('{') && raw.includes('operationType')) {
+        setFormError('Could not save your profile right now. Check your connection and try again.');
+      } else {
+        setFormError(raw || 'Could not save your profile right now.');
+      }
     } finally {
       setSaving(false);
     }
