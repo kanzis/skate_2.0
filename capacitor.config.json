@@ -1,0 +1,14 @@
+{
+  "appId": "app.kanzis.coach",
+  "appName": "Kanzis",
+  "webDir": "dist",
+  "backgroundColor": "#071226",
+  "server": {
+    "url": "https://ais-pre-ksywyeudo4ndnkm4q27k7e-240693217302.europe-west1.run.app",
+    "cleartext": false
+  },
+  "android": {
+    "backgroundColor": "#071226",
+    "allowMixedContent": false
+  }
+}
