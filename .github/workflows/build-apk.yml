@@ -29,14 +29,14 @@ jobs:
 
       - name: Install web dependencies & build dist
         run: |
-          npm install
+          npm ci
           npm run build
 
       - name: Configure Capacitor Android wrapper
         env:
           KANZIS_SERVER_URL: ${{ vars.KANZIS_SERVER_URL || 'https://ais-pre-ksywyeudo4ndnkm4q27k7e-240693217302.europe-west1.run.app' }}
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           node -e '
             const fs = require("node:fs");
             const url = (process.env.KANZIS_SERVER_URL || "").trim().replace(/\/+$/, "");
