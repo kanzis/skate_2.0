@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="108" fill="#071226" />
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="#0D1D3A" stroke="#1E3A6B" stroke-width="10" />
+
+  <!-- Corner viewfinder ticks with generous breathing room -->
+  <g stroke="#3B82F6" stroke-width="10" stroke-linecap="round" opacity="0.6" fill="none">
+    <path d="M74 118 V84 H108" />
+    <path d="M438 118 V84 H404" />
+    <path d="M74 394 V428 H108" />
+    <path d="M438 394 V428 H404" />
+  </g>
+
+  <!-- Vertical line of K: Skateboard deck (luminous green) -->
+  <g>
+    <!-- Wheels peeking along the left rail -->
+    <rect x="114" y="168" width="14" height="34" rx="7" fill="#3B82F6" />
+    <rect x="114" y="310" width="14" height="34" rx="7" fill="#3B82F6" />
+    <!-- Deck body -->
+    <rect x="132" y="106" width="66" height="300" rx="33" fill="#39FF88" />
+    <!-- Grip tape inner deck recessed panel -->
+    <rect x="144" y="122" width="42" height="268" rx="21" fill="#071226" />
+    <!-- Bolt hardware dots -->
+    <circle cx="158" cy="176" r="4.5" fill="#39FF88" />
+    <circle cx="172" cy="176" r="4.5" fill="#39FF88" />
+    <circle cx="158" cy="194" r="4.5" fill="#39FF88" />
+    <circle cx="172" cy="194" r="4.5" fill="#39FF88" />
+    <circle cx="158" cy="318" r="4.5" fill="#39FF88" />
+    <circle cx="172" cy="318" r="4.5" fill="#39FF88" />
+    <circle cx="158" cy="336" r="4.5" fill="#39FF88" />
+    <circle cx="172" cy="336" r="4.5" fill="#39FF88" />
+    <!-- Subtle luminous center stripe -->
+    <line x1="165" y1="224" x2="165" y2="288" stroke="#39FF88" stroke-width="6" stroke-linecap="round" opacity="0.65" />
+  </g>
+
+  <!-- Two diagonal lines of K -->
+  <line x1="220" y1="256" x2="362" y2="132" stroke="#39FF88" stroke-width="46" stroke-linecap="round" />
+  <line x1="220" y1="256" x2="362" y2="380" stroke="#3B82F6" stroke-width="46" stroke-linecap="round" />
+  <line x1="246" y1="278" x2="346" y2="366" stroke="#39FF88" stroke-width="8" stroke-linecap="round" opacity="0.72" />
+</svg>

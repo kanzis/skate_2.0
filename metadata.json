@@ -1,0 +1,6 @@
+{
+  "name": "Tracework",
+  "description": "Record or upload a trick clip, name the trick you are practicing, and get natural, teacher-style coaching feedback on what went wrong and what drill to try next.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

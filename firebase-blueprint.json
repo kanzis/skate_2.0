@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private Kanzis athlete profile linked to a Google-authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "User's chosen Kanzis handle.",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google profile or user preference.",
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private verified account email (owner-read only).",
+          "maxLength": 160
+        },
+        "preferredSport": {
+          "type": "string",
+          "description": "Default sport selected in the Coach tab.",
+          "enum": [
+            "Skateboard",
+            "Soccer",
+            "Basketball",
+            "Calisthenics",
+            "Gymnastics",
+            "Jump Rope",
+            "Dance",
+            "Parkour",
+            "Other"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set once on profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every profile edit."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "email",
+        "preferredSport",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoachSession": {
+      "title": "CoachSession",
+      "description": "Compact cloud-synced coaching session record without raw video or audio blobs.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique session identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this session.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trickName": {
+          "type": "string",
+          "description": "Name of the trick practiced.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "sport": {
+          "type": "string",
+          "description": "Sport or discipline category.",
+          "enum": [
+            "Skateboard",
+            "Soccer",
+            "Basketball",
+            "Calisthenics",
+            "Gymnastics",
+            "Jump Rope",
+            "Dance",
+            "Parkour",
+            "Other"
+          ]
+        },
+        "tone": {
+          "type": "string",
+          "description": "Coaching voice tone.",
+          "enum": ["encouraging", "direct", "step-by-step"]
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note submitted by the athlete.",
+          "maxLength": 300
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Clip duration in seconds."
+        },
+        "readinessScore": {
+          "type": "integer",
+          "description": "Readiness rating from 1 to 10."
+        },
+        "headline": {
+          "type": "string",
+          "description": "Primary one-line coaching takeaway.",
+          "maxLength": 200
+        },
+        "spokenFeedback": {
+          "type": "string",
+          "description": "Conversational teacher feedback paragraph.",
+          "maxLength": 1200
+        },
+        "whatWentWell": {
+          "type": "array",
+          "description": "Up to 4 positive observations."
+        },
+        "fixes": {
+          "type": "array",
+          "description": "Up to 4 timestamped form corrections."
+        },
+        "nextDrill": {
+          "type": "string",
+          "description": "Recommended 2-minute drill.",
+          "maxLength": 500
+        },
+        "safetyNote": {
+          "type": "string",
+          "description": "Optional safety reminder.",
+          "maxLength": 400
+        },
+        "comparisonNote": {
+          "type": "string",
+          "description": "Optional before-and-after note vs previous attempt.",
+          "maxLength": 600
+        },
+        "progressionPlan": {
+          "type": "array",
+          "description": "Up to 4 step-by-step progression cues."
+        },
+        "angleCallouts": {
+          "type": "array",
+          "description": "Up to 4 observed body angle cues."
+        },
+        "followUps": {
+          "type": "array",
+          "description": "Up to 40 follow-up Q&A messages."
+        },
+        "frameCount": {
+          "type": "integer",
+          "description": "Number of keyframes analyzed in the original clip."
+        },
+        "peakFrameIndex": {
+          "type": "integer",
+          "description": "Index of peak motion frame."
+        },
+        "deepCoaching": {
+          "type": "boolean",
+          "description": "Whether deep breakdown reasoning was enabled."
+        },
+        "clientCreatedAt": {
+          "type": "string",
+          "description": "ISO timestamp when the session was originally recorded.",
+          "maxLength": 40
+        },
+        "syncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync write."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "trickName",
+        "sport",
+        "tone",
+        "note",
+        "durationSec",
+        "readinessScore",
+        "headline",
+        "spokenFeedback",
+        "whatWentWell",
+        "fixes",
+        "nextDrill",
+        "safetyNote",
+        "comparisonNote",
+        "progressionPlan",
+        "angleCallouts",
+        "followUps",
+        "frameCount",
+        "peakFrameIndex",
+        "deepCoaching",
+        "clientCreatedAt",
+        "syncedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private athlete profile document containing chosen username, preferred sport, and owner-only email."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/CoachSession"
+      },
+      "description": "Private cloud-synced coaching sessions and trick progress history belonging to a single athlete."
+    }
+  }
+}

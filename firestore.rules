@@ -1,0 +1,270 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Reusable Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSport(val) {
+      return val is string && val in [
+        'Skateboard',
+        'Soccer',
+        'Basketball',
+        'Calisthenics',
+        'Gymnastics',
+        'Jump Rope',
+        'Dance',
+        'Parkour',
+        'Other'
+      ];
+    }
+
+    function isValidTone(val) {
+      return val is string && val in ['encouraging', 'direct', 'step-by-step'];
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.username is string
+        && data.username.size() >= 3
+        && data.username.size() <= 24
+        && data.username.matches('^[a-zA-Z0-9_.-]+$')
+        && data.displayName is string
+        && data.displayName.size() <= 60
+        && data.email is string
+        && data.email.size() <= 160
+        && isValidSport(data.preferredSport)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoachSession(data, userId, sessionId) {
+      return data.id is string
+        && data.id == sessionId
+        && data.id.size() >= 1
+        && data.id.size() <= 80
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.trickName is string
+        && data.trickName.size() >= 1
+        && data.trickName.size() <= 80
+        && isValidSport(data.sport)
+        && isValidTone(data.tone)
+        && data.note is string
+        && data.note.size() <= 300
+        && (data.durationSec is int || data.durationSec is float)
+        && data.durationSec >= 0
+        && data.durationSec <= 300
+        && data.readinessScore is int
+        && data.readinessScore >= 1
+        && data.readinessScore <= 10
+        && data.headline is string
+        && data.headline.size() <= 200
+        && data.spokenFeedback is string
+        && data.spokenFeedback.size() <= 1200
+        && isValidStringList(data.whatWentWell, 4)
+        && isValidMapList(data.fixes, 4)
+        && data.nextDrill is string
+        && data.nextDrill.size() <= 500
+        && data.safetyNote is string
+        && data.safetyNote.size() <= 400
+        && data.comparisonNote is string
+        && data.comparisonNote.size() <= 600
+        && isValidStringList(data.progressionPlan, 4)
+        && isValidMapList(data.angleCallouts, 4)
+        && isValidMapList(data.followUps, 40)
+        && data.frameCount is int
+        && data.frameCount >= 0
+        && data.frameCount <= 24
+        && data.peakFrameIndex is int
+        && data.peakFrameIndex >= 0
+        && data.peakFrameIndex <= 24
+        && data.deepCoaching is bool
+        && data.clientCreatedAt is string
+        && data.clientCreatedAt.size() >= 1
+        && data.clientCreatedAt.size() <= 40
+        && data.syncedAt is timestamp;
+    }
+
+    // ---- Private User Profile (PII isolated: owner-only get/write) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll([
+          'uid',
+          'username',
+          'displayName',
+          'email',
+          'preferredSport',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid',
+          'username',
+          'displayName',
+          'email',
+          'preferredSport',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username',
+          'displayName',
+          'preferredSport',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+
+      // ---- Cloud-synced Coaching Sessions (Master Gate -> /users/{userId}) ----
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'id',
+            'ownerId',
+            'trickName',
+            'sport',
+            'tone',
+            'note',
+            'durationSec',
+            'readinessScore',
+            'headline',
+            'spokenFeedback',
+            'whatWentWell',
+            'fixes',
+            'nextDrill',
+            'safetyNote',
+            'comparisonNote',
+            'progressionPlan',
+            'angleCallouts',
+            'followUps',
+            'frameCount',
+            'peakFrameIndex',
+            'deepCoaching',
+            'clientCreatedAt',
+            'syncedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id',
+            'ownerId',
+            'trickName',
+            'sport',
+            'tone',
+            'note',
+            'durationSec',
+            'readinessScore',
+            'headline',
+            'spokenFeedback',
+            'whatWentWell',
+            'fixes',
+            'nextDrill',
+            'safetyNote',
+            'comparisonNote',
+            'progressionPlan',
+            'angleCallouts',
+            'followUps',
+            'frameCount',
+            'peakFrameIndex',
+            'deepCoaching',
+            'clientCreatedAt',
+            'syncedAt'
+          ])
+          && isValidCoachSession(incoming(), userId, sessionId)
+          && incoming().syncedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidCoachSession(incoming(), userId, sessionId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientCreatedAt == existing().clientCreatedAt
+          && incoming().syncedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'followUps',
+            'syncedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerified()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}
