@@ -52,8 +52,16 @@ export function FeedbackView({
 
   const [voiceState, setVoiceState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [autoVoice, setAutoVoice] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('kanzis_auto_voice') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cachedAudioUrlRef = useRef<Record<string, string>>({});
+  const autoPlayedSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     const nextPeak = Math.max(
@@ -133,12 +141,14 @@ export function FeedbackView({
       return;
     }
 
+    const topFix = session.feedback.fixes?.[0];
     const parts = [
       session.feedback.headline,
       session.feedback.spokenFeedback,
-      session.feedback.nextDrill ? `Here is your drill: ${session.feedback.nextDrill}` : '',
+      topFix ? `Main fix: ${topFix.issue}. ${topFix.howToFix}` : '',
+      session.feedback.nextDrill ? `Here is your next drill: ${session.feedback.nextDrill}` : '',
     ].filter(Boolean);
-    const rawText = parts.join('. ');
+    const rawText = parts.join(' ');
     const fullText =
       rawText.length <= 900
         ? rawText
@@ -172,8 +182,37 @@ export function FeedbackView({
       await playAudioUrl(dataUrl);
     } catch (err) {
       setVoiceState('idle');
+      const errName = err instanceof Error ? err.name : '';
+      const errMsg = err instanceof Error ? err.message : '';
+      if (errName === 'NotAllowedError' || /user didn't interact|play\(\) failed/i.test(errMsg)) {
+        return;
+      }
       setVoiceError(formatCoachFetchError(err, 'Coach voice unavailable right now.'));
     }
+  };
+
+  useEffect(() => {
+    if (!autoVoice || autoPlayedSessionRef.current === session.id) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    autoPlayedSessionRef.current = session.id;
+    const timer = window.setTimeout(() => {
+      void handleToggleSpeech().catch(() => {});
+    }, 350);
+    return () => window.clearTimeout(timer);
+    // Only trigger once per newly opened session when autoVoice is enabled
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id, autoVoice]);
+
+  const toggleAutoVoice = () => {
+    setAutoVoice((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('kanzis_auto_voice', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
   };
 
   const handleSubmitQuestion = async (e: React.FormEvent) => {
@@ -322,6 +361,25 @@ export function FeedbackView({
                     Hear Coach
                   </>
                 )}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div className="text-[11px] font-medium text-[#9DB2CE]">
+                {voiceState === 'playing'
+                  ? 'Coach is reading this explanation aloud — follow along below.'
+                  : 'Listen to the coach explain while keeping the full written guide below.'}
+              </div>
+              <button
+                type="button"
+                onClick={toggleAutoVoice}
+                className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                  autoVoice
+                    ? 'bg-[#39FF88]/15 border-[#39FF88]/50 text-[#39FF88]'
+                    : 'bg-[#08152B] border-[#1E3A6B] text-[#9DB2CE] hover:text-white'
+                }`}
+              >
+                Auto-voice: {autoVoice ? 'On' : 'Off'}
               </button>
             </div>
 

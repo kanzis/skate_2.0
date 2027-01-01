@@ -30,6 +30,7 @@ jobs:
       - name: Install web dependencies & build dist
         env:
           VITE_API_BASE_URL: ${{ vars.KANZIS_SERVER_URL || 'https://ais-pre-ksywyeudo4ndnkm4q27k7e-240693217302.europe-west1.run.app' }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: |
           npm install
           npm run build

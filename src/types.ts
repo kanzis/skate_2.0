@@ -99,4 +99,38 @@ export interface UserProfile {
   preferredSport: Sport;
 }
 
-export type CoachTab = 'coach' | 'feedback' | 'log' | 'profile';
+export interface TrimRange {
+  startSec: number;
+  endSec: number;
+}
+
+export type SpotRating = 'green' | 'yellow' | 'red';
+
+export interface SpotCheckResult {
+  skateable: boolean;
+  rating: SpotRating;
+  levelLabel: string; // e.g. "Beginner Friendly", "Intermediate", "Pro & Legend Only"
+  summary: string;
+  hazards: string[];
+  recommendedTricks: string[];
+  coachTip: string;
+}
+
+export interface SkateSpot {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  description: string;
+  surface: string;
+  rating: SpotRating;
+  levelLabel: string;
+  skateable: boolean;
+  summary: string;
+  hazards: string[];
+  recommendedTricks: string[];
+  coachTip: string;
+  createdAt: string;
+}
+
+export type CoachTab = 'coach' | 'feedback' | 'log' | 'map' | 'profile';

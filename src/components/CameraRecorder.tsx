@@ -1,15 +1,20 @@
 import {
   Camera,
+  Play,
   RefreshCw,
   RotateCcw,
+  Scissors,
   Square,
   Timer,
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TrimRange } from '../types';
 
 interface CameraRecorderProps {
   clipUrl: string | null;
+  trimRange: TrimRange | null;
+  onTrimChange: (range: TrimRange | null) => void;
   onClipReady: (blob: Blob, previewUrl: string) => void;
   onClearClip: () => void;
   disabled?: boolean;
@@ -20,6 +25,8 @@ const MAX_RECORD_SECONDS = 15;
 
 export function CameraRecorder({
   clipUrl,
+  trimRange,
+  onTrimChange,
   onClipReady,
   onClearClip,
   disabled = false,
@@ -30,13 +37,21 @@ export function CameraRecorder({
   const [countdownVal, setCountdownVal] = useState(3);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [clipDuration, setClipDuration] = useState(0);
+  const [showTrimmer, setShowTrimmer] = useState(false);
 
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setClipDuration(0);
+    setShowTrimmer(false);
+  }, [clipUrl]);
 
   const stopStream = useCallback(() => {
     if (timerRef.current !== null) {
@@ -220,19 +235,169 @@ export function CameraRecorder({
   };
 
   if (clipUrl) {
+    const activeStart = trimRange ? Math.max(0, Math.min(trimRange.startSec, Math.max(0, clipDuration - 0.6))) : 0;
+    const activeEnd = trimRange && clipDuration > 0
+      ? Math.max(activeStart + 0.6, Math.min(clipDuration, trimRange.endSec))
+      : clipDuration;
+    const trimmedLen = clipDuration > 0 ? Math.max(0, activeEnd - activeStart) : 0;
+    const isTrimmed = Boolean(clipDuration > 0 && (activeStart > 0.1 || activeEnd < clipDuration - 0.1));
+    const isLongClip = clipDuration > 15 && !isTrimmed;
+
+    const handleLoadedMetadata = () => {
+      const v = previewVideoRef.current;
+      if (!v) return;
+      const d = v.duration;
+      if (Number.isFinite(d) && d > 0) {
+        setClipDuration(d);
+        if (d > 15) setShowTrimmer(true);
+      }
+    };
+
+    const handleTimeUpdate = () => {
+      const v = previewVideoRef.current;
+      if (!v || !isTrimmed) return;
+      if (v.currentTime >= activeEnd) {
+        v.pause();
+        v.currentTime = activeStart;
+      }
+    };
+
+    const handleStartSlider = (val: number) => {
+      if (clipDuration <= 0) return;
+      const clampedStart = Math.max(0, Math.min(val, Math.max(0, activeEnd - 0.6)));
+      onTrimChange({ startSec: Number(clampedStart.toFixed(1)), endSec: Number(activeEnd.toFixed(1)) });
+      if (previewVideoRef.current) {
+        previewVideoRef.current.pause();
+        previewVideoRef.current.currentTime = clampedStart;
+      }
+    };
+
+    const handleEndSlider = (val: number) => {
+      if (clipDuration <= 0) return;
+      const clampedEnd = Math.min(clipDuration, Math.max(val, Math.min(clipDuration, activeStart + 0.6)));
+      onTrimChange({ startSec: Number(activeStart.toFixed(1)), endSec: Number(clampedEnd.toFixed(1)) });
+      if (previewVideoRef.current) {
+        previewVideoRef.current.pause();
+        previewVideoRef.current.currentTime = clampedEnd;
+      }
+    };
+
+    const handlePreviewTrim = () => {
+      const v = previewVideoRef.current;
+      if (!v) return;
+      v.currentTime = activeStart;
+      void v.play().catch(() => {});
+    };
+
     return (
       <div className="rounded-2xl overflow-hidden border border-[#1E3A6B] bg-[#0D1D3A] flex flex-col">
         <div className="relative aspect-[4/3] sm:aspect-[16/10] w-full bg-[#040B18] flex items-center justify-center">
           <video
+            ref={previewVideoRef}
             src={clipUrl}
             controls
             playsInline
+            onLoadedMetadata={handleLoadedMetadata}
+            onTimeUpdate={handleTimeUpdate}
             className="w-full h-full object-contain"
           />
         </div>
-        <div className="px-4 py-3 bg-[#0D1D3A] border-t border-[#1E3A6B] flex items-center justify-between gap-3">
-          <span className="text-xs font-medium text-[#39FF88]">Clip ready for review</span>
+
+        {/* Inline Video Trimmer */}
+        {clipDuration > 1.2 && (showTrimmer || isTrimmed || isLongClip) && (
+          <div className="px-4 py-3.5 bg-[#0A1730] border-t border-[#1E3A6B] flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                <Scissors className="w-3.5 h-3.5 text-[#39FF88]" />
+                <span>Trim trick part</span>
+              </div>
+              <span className={`font-mono text-[11px] font-semibold tabular-nums ${trimmedLen > 15 ? 'text-amber-300' : 'text-[#39FF88]'}`}>
+                {trimmedLen.toFixed(1)}s selected
+              </span>
+            </div>
+
+            {isLongClip && (
+              <p className="text-[11px] text-amber-200 leading-snug">
+                This clip is {clipDuration.toFixed(0)}s long — drag the sliders to isolate just your trick for sharper coaching.
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2">
+              <label className="flex flex-col gap-1">
+                <div className="flex justify-between text-[11px] text-[#9DB2CE] font-mono tabular-nums">
+                  <span>Start</span>
+                  <span className="text-white">{activeStart.toFixed(1)}s</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={clipDuration}
+                  step={0.1}
+                  value={activeStart}
+                  onChange={(e) => handleStartSlider(Number(e.target.value))}
+                  disabled={disabled}
+                  className="w-full accent-[#39FF88] cursor-pointer"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <div className="flex justify-between text-[11px] text-[#9DB2CE] font-mono tabular-nums">
+                  <span>End</span>
+                  <span className="text-white">{activeEnd.toFixed(1)}s</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={clipDuration}
+                  step={0.1}
+                  value={activeEnd}
+                  onChange={(e) => handleEndSlider(Number(e.target.value))}
+                  disabled={disabled}
+                  className="w-full accent-[#3B82F6] cursor-pointer"
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePreviewTrim}
+                disabled={disabled}
+                className="min-h-[36px] px-3 rounded-lg bg-[#12264A] hover:bg-[#193360] border border-[#244680] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Play className="w-3.5 h-3.5 text-[#39FF88] fill-current" />
+                Preview trim
+              </button>
+              {isTrimmed && (
+                <button
+                  type="button"
+                  onClick={() => onTrimChange(null)}
+                  disabled={disabled}
+                  className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-[#9DB2CE] hover:text-white cursor-pointer disabled:opacity-50"
+                >
+                  Reset trim
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="px-4 py-3 bg-[#0D1D3A] border-t border-[#1E3A6B] flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-[#39FF88]">
+            {isTrimmed ? `Trimmed ${trimmedLen.toFixed(1)}s ready` : 'Clip ready for review'}
+          </span>
           <div className="flex items-center gap-2">
+            {clipDuration > 1.2 && !showTrimmer && !isTrimmed && !isLongClip && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setShowTrimmer(true)}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#244680] bg-[#12264A] hover:bg-[#193360] text-xs font-medium text-[#39FF88] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                <Scissors className="w-3.5 h-3.5" />
+                Trim
+              </button>
+            )}
             <button
               type="button"
               disabled={disabled}
@@ -245,6 +410,7 @@ export function CameraRecorder({
               type="button"
               disabled={disabled}
               onClick={() => {
+                onTrimChange(null);
                 onClearClip();
                 setCameraError(null);
               }}

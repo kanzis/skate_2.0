@@ -3,6 +3,7 @@ import {
   Clock,
   GitCompare,
   Loader2,
+  MapPin,
   MessageSquareText,
   Send,
   User as UserIcon,
@@ -13,6 +14,7 @@ import { CameraRecorder } from './components/CameraRecorder';
 import { FeedbackView } from './components/FeedbackView';
 import { HistoryView } from './components/HistoryView';
 import { ProfileView } from './components/ProfileView';
+import { SpotMapView } from './components/SpotMapView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { formatRelativeDate } from './lib/coachStorage';
 import { apiUrl, formatCoachFetchError } from './lib/apiBase';
@@ -42,6 +44,7 @@ import type {
   FollowUpMessage,
   SessionRecord,
   Sport,
+  TrimRange,
   UserProfile,
 } from './types';
 
@@ -83,12 +86,14 @@ export default function App() {
 
   const [clipBlob, setClipBlob] = useState<Blob | null>(null);
   const [clipUrl, setClipUrl] = useState<string | null>(null);
+  const [trimRange, setTrimRange] = useState<TrimRange | null>(null);
   const [sport, setSport] = useState<Sport>('Skateboard');
   const [trickName, setTrickName] = useState('');
   const [note, setNote] = useState('');
   const [tone, setTone] = useState<CoachTone>('encouraging');
   const [deepCoaching, setDeepCoaching] = useState(true);
   const [compareWithLast, setCompareWithLast] = useState(true);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeStage, setAnalyzeStage] = useState('');
@@ -109,6 +114,12 @@ export default function App() {
   useEffect(() => {
     sessionsRef.current = sessions;
   }, [sessions]);
+
+  useEffect(() => {
+    const onQuota = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
 
   const mergeAndSyncSessions = useCallback(async (uid: string) => {
     setIsSyncing(true);
@@ -262,6 +273,7 @@ export default function App() {
     if (clipUrl) URL.revokeObjectURL(clipUrl);
     setClipBlob(blob);
     setClipUrl(previewUrl);
+    setTrimRange(null);
     setErrorMsg(null);
   };
 
@@ -269,6 +281,7 @@ export default function App() {
     if (clipUrl) URL.revokeObjectURL(clipUrl);
     setClipBlob(null);
     setClipUrl(null);
+    setTrimRange(null);
     setErrorMsg(null);
   };
 
@@ -303,7 +316,12 @@ export default function App() {
     setAnalyzing(true);
     try {
       setAnalyzeStage('Scanning clip for peak motion...');
-      const { frames, durationSec, peakIndex } = await extractVideoFrames(clipBlob, 12, 512);
+      const { frames, durationSec, peakIndex } = await extractVideoFrames(
+        clipBlob,
+        12,
+        512,
+        trimRange
+      );
 
       setAnalyzeStage(
         deepCoaching
@@ -558,6 +576,7 @@ export default function App() {
                 { id: 'coach', label: 'Coach' },
                 { id: 'feedback', label: 'Feedback' },
                 { id: 'log', label: 'Progress' },
+                { id: 'map', label: 'Map' },
                 { id: 'profile', label: userProfile ? `@${userProfile.username}` : 'Account' },
               ] as const
             ).map((item) => {
@@ -601,6 +620,23 @@ export default function App() {
         </div>
       </header>
 
+      {mapsQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+
       <OfflineBanner />
 
       <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 md:px-8 pt-5 md:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12">
@@ -621,6 +657,8 @@ export default function App() {
 
               <CameraRecorder
                 clipUrl={clipUrl}
+                trimRange={trimRange}
+                onTrimChange={setTrimRange}
                 onClipReady={handleClipReady}
                 onClearClip={handleClearClip}
                 disabled={analyzing}
@@ -862,6 +900,8 @@ export default function App() {
           />
         )}
 
+        {tab === 'map' && <SpotMapView />}
+
         {tab === 'profile' && (
           <ProfileView
             authReady={authReady}
@@ -895,7 +935,7 @@ export default function App() {
             { id: 'coach', label: 'Coach', Icon: Camera },
             { id: 'feedback', label: 'Feedback', Icon: MessageSquareText },
             { id: 'log', label: 'Progress', Icon: Clock },
-            { id: 'profile', label: userProfile ? 'Profile' : 'Sign in', Icon: UserIcon },
+            { id: 'map', label: 'Map', Icon: MapPin },
           ] as const
         ).map(({ id, label, Icon }) => {
           const active = tab === id;

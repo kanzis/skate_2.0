@@ -1,4 +1,4 @@
-import type { ExtractedFrame } from '../types';
+import type { ExtractedFrame, TrimRange } from '../types';
 
 export interface ExtractionResult {
   frames: ExtractedFrame[];
@@ -47,7 +47,8 @@ async function seekVideo(video: HTMLVideoElement, targetTime: number): Promise<v
 export async function extractVideoFrames(
   file: Blob,
   frameCount = 12,
-  maxWidth = 512
+  maxWidth = 512,
+  trimRange?: TrimRange | null
 ): Promise<ExtractionResult> {
   const objectUrl = URL.createObjectURL(file);
   const video = document.createElement('video');
@@ -113,11 +114,19 @@ export async function extractVideoFrames(
     diffCanvas.height = 48;
     const diffCtx = diffCanvas.getContext('2d', { willReadFrequently: true });
 
+    const rangeStart = trimRange
+      ? Math.max(0, Math.min(Math.max(0, duration - 0.3), trimRange.startSec))
+      : 0;
+    const rangeEnd = trimRange
+      ? Math.max(rangeStart + 0.3, Math.min(duration, trimRange.endSec))
+      : duration;
+    const windowDur = Math.max(0.3, rangeEnd - rangeStart);
+
     const safeCount = Math.max(2, Math.min(12, frameCount));
     const candidateCount = Math.min(18, Math.max(safeCount, safeCount + 6));
-    const startPad = Math.min(0.12, duration * 0.05);
-    const endPad = Math.min(0.12, duration * 0.05);
-    const usable = Math.max(0.2, duration - startPad - endPad);
+    const startPad = Math.min(0.08, windowDur * 0.04);
+    const endPad = Math.min(0.08, windowDur * 0.04);
+    const usable = Math.max(0.15, windowDur - startPad - endPad);
 
     const candidates: Array<{
       timestampSec: number;
@@ -130,9 +139,10 @@ export async function extractVideoFrames(
 
     for (let i = 0; i < candidateCount; i++) {
       const ratio = candidateCount === 1 ? 0.5 : i / (candidateCount - 1);
-      const targetTime = Math.min(duration - 0.05, Math.max(0, startPad + usable * ratio));
+      const absoluteTime = Math.min(rangeEnd - 0.04, Math.max(rangeStart, rangeStart + startPad + usable * ratio));
+      const relativeTime = Math.max(0, absoluteTime - rangeStart);
 
-      await seekVideo(video, targetTime);
+      await seekVideo(video, absoluteTime);
       ctx.drawImage(video, 0, 0, width, height);
 
       let motionScore = 0;
@@ -150,7 +160,7 @@ export async function extractVideoFrames(
       const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : '';
       if (base64.length > 20) {
         candidates.push({
-          timestampSec: Number(targetTime.toFixed(1)),
+          timestampSec: Number(relativeTime.toFixed(1)),
           dataUrl,
           base64,
           motionScore: Number(motionScore.toFixed(2)),
@@ -195,7 +205,7 @@ export async function extractVideoFrames(
 
     return {
       frames,
-      durationSec: Number(duration.toFixed(1)),
+      durationSec: Number(windowDur.toFixed(1)),
       peakIndex,
     };
   } finally {

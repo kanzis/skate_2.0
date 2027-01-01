@@ -719,6 +719,172 @@ app.post('/api/ask-coach', async (req, res) => {
   }
 });
 
+app.post('/api/check-spot', async (req, res) => {
+  try {
+    const body = getSafeBody(req) as {
+      name?: unknown;
+      description?: unknown;
+      surface?: unknown;
+      lat?: unknown;
+      lng?: unknown;
+      photoBase64?: unknown;
+    };
+
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : 'Marked Spot';
+    const description = typeof body.description === 'string' ? body.description.trim().slice(0, 500) : '';
+    const surface = typeof body.surface === 'string' ? body.surface.trim().slice(0, 80) : '';
+    const lat = typeof body.lat === 'number' && Number.isFinite(body.lat) ? body.lat : null;
+    const lng = typeof body.lng === 'number' && Number.isFinite(body.lng) ? body.lng : null;
+
+    if (!description && !surface && typeof body.photoBase64 !== 'string') {
+      res.status(400).json({
+        error: 'Tell the coach a little about the spot (surface, stairs, traffic, cracks) or add a photo.',
+      });
+      return;
+    }
+
+    let photoBase64: string | undefined;
+    if (typeof body.photoBase64 === 'string' && body.photoBase64.length >= 20) {
+      if (body.photoBase64.length > 2_500_000 || !/^[A-Za-z0-9+/=]+$/.test(body.photoBase64)) {
+        res.status(400).json({ error: 'The spot photo is invalid or too large.' });
+        return;
+      }
+      photoBase64 = body.photoBase64;
+    }
+
+    const ai = getGeminiClient();
+
+    const promptText = [
+      `Spot name: ${name || 'Marked Spot'}`,
+      surface ? `Surface / obstacle type: ${surface}` : '',
+      description ? `Skater notes: "${description}"` : '',
+      lat !== null && lng !== null ? `Approximate coordinates provided by user: ${lat.toFixed(5)}, ${lng.toFixed(5)}` : '',
+      photoBase64 ? 'A photo of the spot is attached. Inspect the ground smoothness, cracks, stairs, rails, drop height, traffic proximity, and landing space closely.' : 'No photo was attached, so evaluate honestly based on the skater description and remind them to inspect the ground in person.',
+      'Assign a strict traffic-light safety rating:',
+      '- "green" (Beginner Friendly): Smooth flat ground, open run-out, low curb or small bank, away from cars/pedestrian collisions, low fall risk.',
+      '- "yellow" (Intermediate): Moderate obstacles (medium ledge, hip, rough patches, bank, small gap, 2-4 stairs) needing solid board control.',
+      '- "red" (Pro & Legend Only): High risk—tall stairs (5+), handrails, steep drops, active road traffic, badly cracked/wet/loose debris, blind corners, heavy pedestrian traffic, or unskateable hazards.',
+      'Be honest, realistic, and never pretend you physically inspected hidden hazards.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const inputBlocks: Array<
+      | { type: 'text'; text: string }
+      | { type: 'image'; mime_type: string; data: string }
+    > = [{ type: 'text', text: promptText }];
+
+    if (photoBase64) {
+      inputBlocks.push({
+        type: 'image',
+        mime_type: 'image/jpeg',
+        data: photoBase64,
+      });
+    }
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction: `${BASE_TEACHER_RULES}\nYou are evaluating a street/park skate spot for safety and skateability. Err on the side of caution when hazards, traffic, height, or unknown ground conditions are mentioned.`,
+      input: inputBlocks,
+      generation_config: {
+        thinking_level: 'low',
+      },
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            skateable: {
+              type: 'boolean',
+              description: 'True if reasonably skateable for the right skill level, false if unsafe/unskateable.',
+            },
+            rating: {
+              type: 'string',
+              enum: ['green', 'yellow', 'red'],
+              description: 'Traffic-light risk rating: green for beginners, yellow for intermediate, red for risky pro/legend only.',
+            },
+            levelLabel: {
+              type: 'string',
+              description: 'Short label like "Beginner Friendly", "Intermediate", or "Pro & Legend Only".',
+            },
+            summary: {
+              type: 'string',
+              description: '2-3 natural sentences explaining why the spot got this light and who should skate it.',
+            },
+            hazards: {
+              type: 'array',
+              items: { type: 'string' },
+              description: '2 to 4 short specific hazards or things to check in person.',
+            },
+            recommendedTricks: {
+              type: 'array',
+              items: { type: 'string' },
+              description: '2 to 3 tricks suited to this spot.',
+            },
+            coachTip: {
+              type: 'string',
+              description: 'One short practical safety or setup tip before skating it.',
+            },
+          },
+          required: [
+            'skateable',
+            'rating',
+            'levelLabel',
+            'summary',
+            'hazards',
+            'recommendedTricks',
+            'coachTip',
+          ],
+        },
+      },
+    });
+
+    const rawText = interaction.output_text?.trim();
+    if (!rawText) {
+      res.status(502).json({ error: 'Coach could not check that spot right now. Try again.' });
+      return;
+    }
+
+    const parsedRaw = parseJsonResponse(rawText);
+    if (!parsedRaw) {
+      res.status(502).json({ error: 'Spot report got cut off. Try checking again.' });
+      return;
+    }
+
+    const rawRating = String(parsedRaw.rating ?? 'yellow');
+    const rating: 'green' | 'yellow' | 'red' =
+      rawRating === 'green' || rawRating === 'red' ? rawRating : 'yellow';
+
+    const defaultLabel =
+      rating === 'green'
+        ? 'Beginner Friendly'
+        : rating === 'red'
+          ? 'Pro & Legend Only'
+          : 'Intermediate';
+
+    res.json({
+      result: {
+        skateable: Boolean(parsedRaw.skateable ?? rating !== 'red'),
+        rating,
+        levelLabel: String(parsedRaw.levelLabel ?? defaultLabel).slice(0, 40),
+        summary: String(parsedRaw.summary ?? '').slice(0, 600),
+        hazards: Array.isArray(parsedRaw.hazards)
+          ? parsedRaw.hazards.slice(0, 5).map((h) => String(h).slice(0, 140))
+          : [],
+        recommendedTricks: Array.isArray(parsedRaw.recommendedTricks)
+          ? parsedRaw.recommendedTricks.slice(0, 4).map((t) => String(t).slice(0, 80))
+          : [],
+        coachTip: String(parsedRaw.coachTip ?? '').slice(0, 260),
+      },
+    });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
 // Return JSON 404 for unknown /api/* routes instead of falling through to index.html
 app.all('/api/*', (_req, res) => {
   res.status(404).json({ error: 'API route not found.' });
