@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
+import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 
@@ -261,7 +262,13 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     apiKeyConfigured: Boolean(process.env.GEMINI_API_KEY),
+    mapsKeyConfigured: Boolean(process.env.VITE_GOOGLE_MAPS_API_KEY),
   });
+});
+
+app.get('/api/maps-config', (_req, res) => {
+  const apiKey = (process.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
+  res.json({ apiKey });
 });
 
 app.post('/api/analyze-clip', async (req, res) => {
@@ -913,10 +920,18 @@ app.use(
 );
 
 async function startServer() {
+  const httpServer = http.createServer(app);
+  const enableHmr = process.env.ENABLE_HMR === 'true';
+
   if (!IS_PROD) {
     const { createServer } = await import('vite');
     const vite = await createServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ...(enableHmr
+          ? { hmr: { server: httpServer } }
+          : { hmr: false, ws: false }),
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -930,7 +945,7 @@ async function startServer() {
     }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Kanzis server listening on http://localhost:${PORT}`);
   });
 }

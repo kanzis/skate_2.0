@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kanzis-shell-v3';
+const CACHE_NAME = 'kanzis-shell-v4';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -35,8 +35,14 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never cache live API coaching, voice calls, or Firebase Auth handlers
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__/')) {
+  // Never cache live API coaching, voice calls, Firebase Auth, or Vite dev modules
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/__/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
     return;
   }
 
@@ -58,18 +64,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Network-first so app updates (new tabs/fixes) appear immediately; fall back to cache offline
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => Response.error());
-    })
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+        }
+        return response;
+      })
+      .catch(() => caches.match(request).then((cached) => cached || Response.error()))
   );
 });

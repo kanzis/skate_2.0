@@ -31,7 +31,7 @@ import {
 } from '../lib/spotStorage';
 import type { SkateSpot, SpotCheckResult, SpotRating } from '../types';
 
-const MAPS_API_KEY =
+const BUILD_MAPS_API_KEY =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_MAPS_API_KEY
     ? String(import.meta.env.VITE_GOOGLE_MAPS_API_KEY).trim()
     : '';
@@ -252,6 +252,29 @@ function ReadCenterHelper({
 export function SpotMapView() {
   const [termsAccepted, setTermsAccepted] = useState(() => hasAcceptedMapTerms());
   const [showTermsModal, setShowTermsModal] = useState(() => !hasAcceptedMapTerms());
+  const [mapsApiKey, setMapsApiKey] = useState<string>(BUILD_MAPS_API_KEY);
+  const [mapsKeyLoading, setMapsKeyLoading] = useState<boolean>(!BUILD_MAPS_API_KEY);
+
+  useEffect(() => {
+    if (BUILD_MAPS_API_KEY) return;
+    let cancelled = false;
+    fetch(apiUrl('/api/maps-config'))
+      .then((r) => r.json())
+      .then((d: { apiKey?: string }) => {
+        if (!cancelled && typeof d.apiKey === 'string' && d.apiKey.trim()) {
+          setMapsApiKey(d.apiKey.trim());
+        }
+      })
+      .catch(() => {
+        // Leave empty; friendly message below handles offline/unavailable state
+      })
+      .finally(() => {
+        if (!cancelled) setMapsKeyLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [userSpots, setUserSpots] = useState<SkateSpot[]>(() => loadUserSpots());
   const [parks, setParks] = useState<LiveSkatepark[]>([]);
@@ -618,16 +641,25 @@ export function SpotMapView() {
 
       {/* Map Container (Explicit Height Required!) */}
       <div className="relative w-full h-[54vh] min-h-[360px] sm:h-[500px] rounded-2xl overflow-hidden border border-[#1E3A6B] bg-[#040B18]">
-        {!MAPS_API_KEY ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center gap-2">
-            <MapPin className="w-8 h-8 text-[#60A5FA]" />
-            <p className="text-sm font-semibold text-white">Google Maps key not loaded yet</p>
-            <p className="text-xs text-[#9DB2CE] max-w-sm">
-              Set <code className="font-mono text-[#39FF88]">VITE_GOOGLE_MAPS_API_KEY</code> and reload to explore live skateparks and drop spots.
-            </p>
+        {!mapsApiKey ? (
+          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center gap-2.5">
+            {mapsKeyLoading ? (
+              <>
+                <Loader2 className="w-7 h-7 text-[#39FF88] animate-spin" />
+                <p className="text-sm font-semibold text-white">Loading live skatepark map...</p>
+              </>
+            ) : (
+              <>
+                <MapPin className="w-8 h-8 text-[#60A5FA]" />
+                <p className="text-sm font-semibold text-white">Live map is temporarily unavailable</p>
+                <p className="text-xs text-[#9DB2CE] max-w-sm">
+                  Reload the app in a moment after the server restarts to explore nearby skateparks and mark spots.
+                </p>
+              </>
+            )}
           </div>
         ) : (
-          <APIProvider apiKey={MAPS_API_KEY} language="en" region="US">
+          <APIProvider apiKey={mapsApiKey} language="en" region="US">
             <GoogleMap
               defaultCenter={DEFAULT_CENTER}
               defaultZoom={12}
