@@ -15,6 +15,7 @@ import { HistoryView } from './components/HistoryView';
 import { ProfileView } from './components/ProfileView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { formatRelativeDate } from './lib/coachStorage';
+import { apiUrl } from './lib/apiBase';
 import {
   auth,
   deleteCloudSession,
@@ -323,7 +324,7 @@ export default function App() {
           }
         : undefined;
 
-      const res = await fetch('/api/analyze-clip', {
+      const res = await fetch(apiUrl('/api/analyze-clip'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -415,7 +416,7 @@ export default function App() {
     );
 
     try {
-      const res = await fetch('/api/ask-coach', {
+      const res = await fetch(apiUrl('/api/ask-coach'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

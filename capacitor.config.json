@@ -4,8 +4,7 @@
   "webDir": "dist",
   "backgroundColor": "#071226",
   "server": {
-    "url": "https://ais-pre-ksywyeudo4ndnkm4q27k7e-240693217302.europe-west1.run.app",
-    "cleartext": false
+    "androidScheme": "https"
   },
   "android": {
     "backgroundColor": "#071226",

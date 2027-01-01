@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatRelativeDate } from '../lib/coachStorage';
+import { apiUrl } from '../lib/apiBase';
 import { getOfflineAudio, putOfflineAudio } from '../lib/offlineDb';
 import type { ExtractedFrame, FollowUpMessage, SessionRecord } from '../types';
 import { PoseOverlay } from './PoseOverlay';
@@ -145,7 +146,7 @@ export function FeedbackView({
 
     setVoiceState('loading');
     try {
-      const res = await fetch('/api/coach-voice', {
+      const res = await fetch(apiUrl('/api/coach-voice'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -28,24 +28,23 @@ jobs:
           java-version: '21'
 
       - name: Install web dependencies & build dist
+        env:
+          VITE_API_BASE_URL: ${{ vars.KANZIS_SERVER_URL || 'https://ais-pre-ksywyeudo4ndnkm4q27k7e-240693217302.europe-west1.run.app' }}
         run: |
           npm install
           npm run build
 
       - name: Configure Capacitor Android wrapper
-        env:
-          KANZIS_SERVER_URL: ${{ vars.KANZIS_SERVER_URL || 'https://ais-pre-ksywyeudo4ndnkm4q27k7e-240693217302.europe-west1.run.app' }}
         run: |
           npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           node -e '
             const fs = require("node:fs");
-            const url = (process.env.KANZIS_SERVER_URL || "").trim().replace(/\/+$/, "");
             const cfg = {
               appId: "app.kanzis.coach",
               appName: "Kanzis",
               webDir: "dist",
               backgroundColor: "#071226",
-              server: { url, cleartext: false },
+              server: { androidScheme: "https" },
               android: { backgroundColor: "#071226", allowMixedContent: false }
             };
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
