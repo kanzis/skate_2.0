@@ -15,12 +15,13 @@ import { HistoryView } from './components/HistoryView';
 import { ProfileView } from './components/ProfileView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { formatRelativeDate } from './lib/coachStorage';
-import { apiUrl } from './lib/apiBase';
+import { apiUrl, formatCoachFetchError } from './lib/apiBase';
 import {
   auth,
   deleteCloudSession,
   fetchCloudSessions,
   fetchUserProfile,
+  formatAuthError,
   saveUserProfile,
   signInWithGoogle,
   signOutUser,
@@ -388,7 +389,7 @@ export default function App() {
       setTab('feedback');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Something went wrong analyzing that clip.');
+      setErrorMsg(formatCoachFetchError(err, 'Something went wrong analyzing that clip.'));
     } finally {
       setAnalyzing(false);
       setAnalyzeStage('');
@@ -461,7 +462,7 @@ export default function App() {
         return updated;
       });
     } catch (err) {
-      setFollowUpError(err instanceof Error ? err.message : 'Could not reach your coach.');
+      setFollowUpError(formatCoachFetchError(err, 'Could not reach your coach.'));
     } finally {
       setAskingFollowUp(false);
     }
@@ -492,9 +493,13 @@ export default function App() {
         setTab('profile');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google sign-in was cancelled.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError(msg);
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const msg = err instanceof Error ? err.message : '';
+      if (code !== 'auth/popup-closed-by-user' && !msg.includes('popup-closed-by-user')) {
+        setAuthError(formatAuthError(err));
       }
     }
   };
@@ -531,8 +536,8 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col text-slate-100">
       {/* Compact Sticky Top Bar */}
-      <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-[#071226]/90 backdrop-blur-md border-b border-[#1E3A6B]">
-        <div className="max-w-[1200px] mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-6">
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-[#071226]/95 backdrop-blur-md border-b border-[#1E3A6B]">
+        <div className="max-w-[1200px] mx-auto h-[54px] md:h-16 px-4 md:px-8 flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={() => setTab('coach')}
@@ -580,7 +585,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setTab('profile')}
-              className="md:hidden min-h-[36px] px-3 rounded-xl border border-[#244680] bg-[#0D1D3A] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="md:hidden min-h-[40px] px-3.5 rounded-xl border border-[#244680] bg-[#0D1D3A] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <UserIcon className="w-3.5 h-3.5 text-[#39FF88]" />
               {userProfile ? `@${userProfile.username}` : 'Sign in'}
@@ -598,7 +603,7 @@ export default function App() {
 
       <OfflineBanner />
 
-      <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 md:px-8 pt-5 md:pt-8 pb-24 md:pb-12">
+      <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 md:px-8 pt-5 md:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12">
         {tab === 'coach' && (
           <form
             onSubmit={handleAnalyze}
@@ -882,8 +887,9 @@ export default function App() {
       {/* Fixed Bottom Tab Bar for Mobile Thumb Zone (64px) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#071226]/95 backdrop-blur-md border-t border-[#1E3A6B] grid grid-cols-4 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom)] bg-[#071226]/95 backdrop-blur-md border-t border-[#1E3A6B]"
       >
+        <div className="h-16 grid grid-cols-4 items-center">
         {(
           [
             { id: 'coach', label: 'Coach', Icon: Camera },
@@ -907,6 +913,7 @@ export default function App() {
             </button>
           );
         })}
+        </div>
       </nav>
     </div>
   );

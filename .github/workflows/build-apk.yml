@@ -95,6 +95,37 @@ jobs:
               bgXmlPath,
               "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <color name=\"ic_launcher_background\">#071226</color>\n</resources>\n"
             );
+
+            // Prevent Android 15+ edge-to-edge overlap behind the battery/status bar
+            const stylesPath = "android/app/src/main/res/values/styles.xml";
+            const varsPath = "android/variables.gradle";
+            let sdkVer = 0;
+            if (fs.existsSync(varsPath)) {
+              const vars = fs.readFileSync(varsPath, "utf8");
+              const m = vars.match(/compileSdkVersion\s*=\s*(\d+)/);
+              if (m) sdkVer = Number(m[1]);
+            }
+            if (fs.existsSync(stylesPath)) {
+              let styles = fs.readFileSync(stylesPath, "utf8");
+              const barItems = [
+                "        <item name=\"android:statusBarColor\">#071226</item>",
+                "        <item name=\"android:navigationBarColor\">#071226</item>",
+                "        <item name=\"android:windowLightStatusBar\">false</item>",
+                "        <item name=\"android:fitsSystemWindows\">true</item>",
+              ];
+              if (sdkVer >= 35) {
+                barItems.push(
+                  "        <item name=\"android:windowOptOutEdgeToEdgeEnforcement\">true</item>"
+                );
+              }
+              if (!styles.includes("android:fitsSystemWindows")) {
+                styles = styles.replace(
+                  /(<style name="AppTheme\.NoActionBar"[^>]*>)/,
+                  "$1\n" + barItems.join("\n")
+                );
+                fs.writeFileSync(stylesPath, styles);
+              }
+            }
           '
           npx cap sync android
 

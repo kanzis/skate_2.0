@@ -130,6 +130,32 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
+export function formatAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  const msg = err instanceof Error ? err.message : '';
+
+  if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Google sign-in isn't enabled for "${host}" yet. Add "${host}" under Firebase Console > Authentication > Settings > Authorized domains (or sign in from the published web app).`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Your browser blocked the Google sign-in window. Allow pop-ups for Kanzis and try again.';
+  }
+  if (
+    code === 'auth/operation-not-supported-in-this-environment' ||
+    msg.includes('disallowed_useragent')
+  ) {
+    return 'Google sign-in is blocked inside this embedded Android app view. Open your published Kanzis link in Chrome to sign in and sync.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'No internet connection right now. Try signing in again when you are back online.';
+  }
+  return msg || 'Google sign-in failed. Please try again.';
+}
+
 function safeSport(val: unknown): Sport {
   return typeof val === 'string' && ALLOWED_SPORTS.has(val as Sport)
     ? (val as Sport)

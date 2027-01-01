@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatRelativeDate } from '../lib/coachStorage';
-import { apiUrl } from '../lib/apiBase';
+import { apiUrl, formatCoachFetchError } from '../lib/apiBase';
 import { getOfflineAudio, putOfflineAudio } from '../lib/offlineDb';
 import type { ExtractedFrame, FollowUpMessage, SessionRecord } from '../types';
 import { PoseOverlay } from './PoseOverlay';
@@ -172,7 +172,7 @@ export function FeedbackView({
       await playAudioUrl(dataUrl);
     } catch (err) {
       setVoiceState('idle');
-      setVoiceError(err instanceof Error ? err.message : 'Coach voice unavailable right now.');
+      setVoiceError(formatCoachFetchError(err, 'Coach voice unavailable right now.'));
     }
   };
 

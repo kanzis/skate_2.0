@@ -215,8 +215,32 @@ function sanitizePose(
   return validPointCount >= 4 ? out : null;
 }
 
+const ALLOWED_APK_ORIGINS = new Set([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+]);
+
 const app = express();
 app.disable('x-powered-by');
+
+// Apply CORS before body parsing so preflights and 413/400 errors stay readable in the APK WebView
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && ALLOWED_APK_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 app.use(express.json({ limit: '24mb' }));
 
 interface IncomingFrame {
@@ -232,27 +256,6 @@ const LANDMARK_POINT_SCHEMA = {
   },
   required: ['x', 'y'],
 };
-
-const ALLOWED_APK_ORIGINS = new Set([
-  'https://localhost',
-  'http://localhost',
-  'capacitor://localhost',
-]);
-
-app.use('/api', (req, res, next) => {
-  const origin = req.headers.origin;
-  if (typeof origin === 'string' && ALLOWED_APK_ORIGINS.has(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  }
-  if (req.method === 'OPTIONS') {
-    res.status(204).end();
-    return;
-  }
-  next();
-});
 
 app.get('/api/health', (_req, res) => {
   res.json({
